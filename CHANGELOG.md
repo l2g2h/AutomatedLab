@@ -4,6 +4,7 @@
 
 ### Enhancements
 
+- New command `Get-LabCommand` lists the commands of all AutomatedLab modules with module and synopsis, as `Get-Command -Module AutomatedLab` returns nothing (#1566).
 - Rocky Linux and AlmaLinux ISOs are detected as RedHat-family Linux instead of `Unknown` (#1855)
 
 ### Fixed

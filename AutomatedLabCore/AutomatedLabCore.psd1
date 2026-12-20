@@ -207,6 +207,7 @@
         'New-LabTfsFeed',
         'New-LabCimSession',
         'Get-LabCimSession',
+        'Get-LabCommand',
         'Remove-LabCimSession',
         'Enable-LabInternalRouting',
         'Request-LabAzureJitAccess',

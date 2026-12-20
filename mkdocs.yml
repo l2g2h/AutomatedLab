@@ -228,6 +228,7 @@ nav:
   - Get-LabCache: AutomatedLabCore/en-us/Get-LabCache.md
   - Get-LabCertificate: AutomatedLabCore/en-us/Get-LabCertificate.md
   - Get-LabCimSession: AutomatedLabCore/en-us/Get-LabCimSession.md
+  - Get-LabCommand: AutomatedLabCore/en-us/Get-LabCommand.md
   - Get-LabConfigurationItem: AutomatedLabCore/en-us/Get-LabConfigurationItem.md
   - Get-LabDefinition: AutomatedLabDefinition/en-us/Get-LabDefinition.md
   - Get-LabDomainDefinition: AutomatedLabDefinition/en-us/Get-LabDomainDefinition.md
