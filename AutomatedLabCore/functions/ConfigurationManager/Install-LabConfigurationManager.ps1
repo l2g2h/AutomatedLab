@@ -32,18 +32,30 @@
     Install-LabSoftwarePackage -LocalPath $deployDebugPath\ADKOffline\adksetup.exe -ComputerName $vms -CommandLine '/norestart /q /ceip off /features OptionId.DeploymentTools OptionId.UserStateMigrationTool OptionId.ImagingAndConfigurationDesigner' -NoDisplay
     Install-LabSoftwarePackage -LocalPath $deployDebugPath\ADKPEOffline\adkwinpesetup.exe -ComputerName $vms -CommandLine '/norestart /q /ceip off /features OptionId.WindowsPreinstallationEnvironment' -NoDisplay
 
-    $ncliUrl = Get-LabConfigurationItem -Name SqlServerNativeClient2012
-    try
-    {
-        $ncli = Get-LabInternetFile -Uri $ncliUrl -Path "$labSources/SoftwarePackages" -FileName sqlncli.msi -ErrorAction "Stop" -ErrorVariable "GetLabInternetFileErr" -PassThru
-    }
-    catch
-    {
-        $Message = "Failed to download SQL Native Client from '{0}' ({1})" -f $ncliUrl, $GetLabInternetFileErr.ErrorRecord.Exception.Message
-        Write-LogFunctionExitWithError -Message $Message
+    # SQL Server Native Client is no longer a prerequisite starting with Configuration Manager 2609
+    $ncliVms = $vms | Where-Object {
+        $cmRole = $_.Roles.Where( { $_.Name -eq 'ConfigurationManager' })
+        $cmRoleVersion = if ($cmRole.Properties.ContainsKey('Version')) { $cmRole.Properties.Version } else { '2103' }
+        $cmRoleVersionNumber = 0
+        $null = [int]::TryParse($cmRoleVersion, [ref]$cmRoleVersionNumber)
+        $cmRoleVersionNumber -lt 2609
     }
 
-    Install-LabSoftwarePackage -Path $ncli.FullName -ComputerName $vms -CommandLine "/qn /norestart IAcceptSqlncliLicenseTerms=Yes" -ExpectedReturnCodes 0
+    if ($ncliVms)
+    {
+        $ncliUrl = Get-LabConfigurationItem -Name SqlServerNativeClient2012
+        try
+        {
+            $ncli = Get-LabInternetFile -Uri $ncliUrl -Path "$labSources/SoftwarePackages" -FileName sqlncli.msi -ErrorAction "Stop" -ErrorVariable "GetLabInternetFileErr" -PassThru
+        }
+        catch
+        {
+            $Message = "Failed to download SQL Native Client from '{0}' ({1})" -f $ncliUrl, $GetLabInternetFileErr.ErrorRecord.Exception.Message
+            Write-LogFunctionExitWithError -Message $Message
+        }
+
+        Install-LabSoftwarePackage -Path $ncli.FullName -ComputerName $ncliVms -CommandLine "/qn /norestart IAcceptSqlncliLicenseTerms=Yes" -ExpectedReturnCodes 0
+    }
 
     $WMIv2Zip = "{0}\WmiExplorer.zip" -f (Get-LabSourcesLocation -Local)
     $WMIv2Exe = "{0}\WmiExplorer.exe" -f (Get-LabSourcesLocation -Local)
@@ -85,48 +97,78 @@
 
         $cmDownloadUrl = Get-LabConfigurationItem -Name "ConfigurationManagerUrl$($cmVersion)$($cmBranch)"
 
-        if (-not $cmDownloadUrl)
+        # Media that was downloaded and extracted by the user (e.g. the Evaluation Center download, which
+        # requires a registration) is used as-is if it is found in the expected folder.
+        $cmSetupPath = Join-Path -Path $CMBinariesDirectory -ChildPath 'SMSSETUP\BIN\X64\setup.exe'
+        $useExtractedMedia = (Get-Lab).DefaultVirtualizationEngine -ne 'Azure' -and (Test-Path -Path $cmSetupPath -PathType Leaf)
+
+        if (-not $cmDownloadUrl -and -not $useExtractedMedia)
         {
-            Write-LogFunctionExitWithError -Message "No URI configuration for CM version $cmVersion, branch $cmBranch."
+            Write-LogFunctionExitWithError -Message "No URI configuration for CM version $cmVersion, branch $cmBranch (setting 'ConfigurationManagerUrl$($cmVersion)$($cmBranch)') and no extracted installation media found in '$CMBinariesDirectory'. Either register the download URI or extract the media to that folder so that '$cmSetupPath' exists."
         }
 
-        #region CM binaries
-        $CMZipPath = "{0}\SoftwarePackages\{1}" -f $labsources, ((Split-Path $CMDownloadURL -Leaf) -replace "\.exe$", ".zip")
+        # The ODBC driver is a prerequisite for new sites starting with version 2309
+        $cmVersionNumber = 0
+        $null = [int]::TryParse($cmVersion, [ref]$cmVersionNumber)
+        if ($cmVersionNumber -ge 2309)
+        {
+            $odbcTargets = @($vm)
+            $sqlVmName = if ($role.Properties.ContainsKey('SqlServerName')) { $role.Properties.SqlServerName.Split('.')[0] } else { (Get-LabVM -Role SQLServer2014, SQLServer2016, SQLServer2017, SQLServer2019, SQLServer2022, SQLServer2025 | Select-Object -First 1).Name }
+            $sqlVm = if ($sqlVmName) { Get-LabVM -ComputerName $sqlVmName -ErrorAction SilentlyContinue }
+            if ($sqlVm -and $sqlVm.Name -ne $vm.Name) { $odbcTargets += $sqlVm }
 
-        try
-        {
-            $CMZipObj = Get-LabInternetFile -Uri $CMDownloadURL -Path (Split-Path -Path $CMZipPath -Parent) -FileName (Split-Path -Path $CMZipPath -Leaf) -PassThru -ErrorAction "Stop" -ErrorVariable "GetLabInternetFileErr"
+            Write-ScreenInfo -Message "Installing Microsoft ODBC Driver 18 for SQL Server on $($odbcTargets.Name -join ', ') (required by Configuration Manager $cmVersion)"
+            $cppRedist = Get-LabInternetFile -Uri (Get-LabConfigurationItem -Name cppredist64_2022) -Path "$labSources/SoftwarePackages" -FileName vcredist_x64_2022.exe -PassThru -NoDisplay
+            $odbc18 = Get-LabInternetFile -Uri (Get-LabConfigurationItem -Name SqlOdbc18) -Path "$labSources/SoftwarePackages" -FileName msodbcsql18.msi -PassThru -NoDisplay
+            Install-LabSoftwarePackage -Path $cppRedist.FullName -ComputerName $odbcTargets -CommandLine '/install /quiet /norestart' -ExpectedReturnCodes 0, 1638, 3010 -NoDisplay
+            Install-LabSoftwarePackage -Path $odbc18.FullName -ComputerName $odbcTargets -CommandLine '/qn /norestart IACCEPTMSODBCSQLLICENSETERMS=YES' -ExpectedReturnCodes 0, 3010 -NoDisplay
         }
-        catch
-        {
-            $Message = "Failed to download from '{0}' ({1})" -f $CMDownloadURL, $GetLabInternetFileErr.ErrorRecord.Exception.Message
-            Write-LogFunctionExitWithError -Message $Message
-        }
-        #endregion
 
-        #region Extract CM binaries
-        try
+        if ($useExtractedMedia)
         {
-            if ((Get-Lab).DefaultVirtualizationEngine -eq 'Azure')
+            Write-ScreenInfo -Message "Using extracted Configuration Manager media found in '$CMBinariesDirectory'"
+            Copy-LabFileItem -Path $CMBinariesDirectory/* -Destination $VMCMBinariesDirectory -ComputerName $vm -Recurse
+        }
+        else
+        {
+            #region CM binaries
+            $CMZipPath = "{0}\SoftwarePackages\{1}" -f $labsources, ((Split-Path $CMDownloadURL -Leaf) -replace "\.exe$", ".zip")
+
+            try
             {
-                Invoke-LabCommand -Computer $vm -ScriptBlock {    
-                    $null = mkdir -Force $VMCMBinariesDirectory        
-                    Expand-Archive -Path $CMZipObj.FullName -DestinationPath $VMCMBinariesDirectory -Force
-                } -Variable (Get-Variable VMCMBinariesDirectory, CMZipObj)
+                $CMZipObj = Get-LabInternetFile -Uri $CMDownloadURL -Path (Split-Path -Path $CMZipPath -Parent) -FileName (Split-Path -Path $CMZipPath -Leaf) -PassThru -ErrorAction "Stop" -ErrorVariable "GetLabInternetFileErr"
             }
-            else
+            catch
             {
-                Expand-Archive -Path $CMZipObj.FullName -DestinationPath $CMBinariesDirectory -Force -ErrorAction "Stop" -ErrorVariable "ExpandArchiveErr"
-                Copy-LabFileItem -Path $CMBinariesDirectory/* -Destination $VMCMBinariesDirectory -ComputerName $vm -Recurse
+                $Message = "Failed to download from '{0}' ({1})" -f $CMDownloadURL, $GetLabInternetFileErr.ErrorRecord.Exception.Message
+                Write-LogFunctionExitWithError -Message $Message
             }
+            #endregion
+
+            #region Extract CM binaries
+            try
+            {
+                if ((Get-Lab).DefaultVirtualizationEngine -eq 'Azure')
+                {
+                    Invoke-LabCommand -Computer $vm -ScriptBlock {    
+                        $null = mkdir -Force $VMCMBinariesDirectory        
+                        Expand-Archive -Path $CMZipObj.FullName -DestinationPath $VMCMBinariesDirectory -Force
+                    } -Variable (Get-Variable VMCMBinariesDirectory, CMZipObj)
+                }
+                else
+                {
+                    Expand-Archive -Path $CMZipObj.FullName -DestinationPath $CMBinariesDirectory -Force -ErrorAction "Stop" -ErrorVariable "ExpandArchiveErr"
+                    Copy-LabFileItem -Path $CMBinariesDirectory/* -Destination $VMCMBinariesDirectory -ComputerName $vm -Recurse
+                }
         
+            }
+            catch
+            {
+                $Message = "Failed to initiate extraction to '{0}' ({1})" -f $CMBinariesDirectory, $ExpandArchiveErr.ErrorRecord.Exception.Message
+                Write-LogFunctionExitWithError -Message $Message
+            }
+            #endregion
         }
-        catch
-        {
-            $Message = "Failed to initiate extraction to '{0}' ({1})" -f $CMBinariesDirectory, $ExpandArchiveErr.ErrorRecord.Exception.Message
-            Write-LogFunctionExitWithError -Message $Message
-        }
-        #endregion
 
         #region Download CM prerequisites
         switch ($cmBranch)
@@ -231,7 +273,7 @@
         }
         else
         {
-            $sql = (Get-LabVM -Role SQLServer2014, SQLServer2016, SQLServer2017, SQLServer2019 | Select-Object -First 1).Fqdn
+            $sql = (Get-LabVM -Role SQLServer2014, SQLServer2016, SQLServer2017, SQLServer2019, SQLServer2022, SQLServer2025 | Select-Object -First 1).Fqdn
 
             if (-not $sql)
             {

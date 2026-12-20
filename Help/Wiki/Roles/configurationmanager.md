@@ -25,7 +25,23 @@ who has previously created Custom Roles which can still be used as well.
 
 
 In addition to that, downloading specific versions of config manager requires overriding or creating settings. The built-in
-versions that are part of AutomatedLab's configuration system include 1902, 2002 and 2103.
+versions that are part of AutomatedLab's configuration system include 1902, 2002, 2103 and 2203 (current branch) and 2411 (technical preview).
+
+## Newer versions and media you downloaded yourself
+
+Newer baseline versions, for example 2509, are only available from the [Evaluation Center](https://www.microsoft.com/en-us/evalcenter/download-microsoft-endpoint-configuration-manager)
+after a registration, from the Volume Licensing Service Center or with a Visual Studio subscription. There is no pre-configured download address for them.
+
+To use such media with a Hyper-V lab, extract it (e.g. with 7-Zip) to `$labSources\SoftwarePackages\CM-<Version>-<Branch>`, for example
+`$labSources\SoftwarePackages\CM-2509-CB`. If `SMSSETUP\BIN\X64\setup.exe` exists in that folder, the role uses the extracted media and
+does not download anything for the version. The sample script `CM-2509.ps1` shows a complete lab.
+
+Starting with version 2309, Configuration Manager requires the Microsoft ODBC Driver 18 for SQL Server as a prerequisite. For these versions the Starting with version 2609, SQL Server Native Client is no longer a prerequisite and the role does not install it.
+role installs the driver (setting `SqlOdbc18`) and the Visual C++ redistributable (setting `cppredist64_2022`) on the site server and on the
+SQL server of the lab.
+
+If no SQL server is specified with `SqlServerName`, the first machine with one of the roles SQLServer2014 to SQLServer2025 is used. Please check
+which [SQL Server versions](https://learn.microsoft.com/intune/configmgr/core/plan-design/configs/support-for-sql-server-versions) are supported by the Configuration Manager version you deploy.
 
 ```powershell
 # Built-in and pre-configured

@@ -5,9 +5,13 @@
 ### Enhancements
 
 - Rocky Linux and AlmaLinux ISOs are detected as RedHat-family Linux instead of `Unknown` (#1855)
+- The ConfigurationManager role can use installation media that was downloaded and extracted by the user (`$labSources\SoftwarePackages\CM-<Version>-<Branch>`), e.g. the 2509 baseline from the Evaluation Center. New sample script `CM-2509.ps1`.
+- The ConfigurationManager role installs the Microsoft ODBC Driver 18 for SQL Server (new settings `SqlOdbc18`, `cppredist64_2022`) on the site server and the SQL server when deploying version 2309 or newer, as required by Configuration Manager setup.
+- The ConfigurationManager role no longer installs SQL Server Native Client when deploying version 2609 or newer, which no longer requires it.
 
 ### Fixed
 
+- The ConfigurationManager role finds SQL Server 2022 and 2025 machines when no `SqlServerName` is specified, instead of failing with "No SQL server found in lab".
 - The built-in Dynamics role tests no longer fail at discovery under Pester 6 when the lab has no Dynamics machines, which made `Install-Lab` report a failed deployment (#1858)
 - Fixed `New-LWReferenceVHDX` silently producing unbootable base images when `bcdboot` fails (#1662, #1805)
 - DSC Pull Server lab validator (`DscSqlServerPresent`) now accepts SQL Server 2022 and 2025 in addition to 2016/2017/2019 as the backend database engine, and the validation error message has been clarified accordingly (#1844).
