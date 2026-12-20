@@ -4,6 +4,7 @@
 
 ### Enhancements
 
+- `Install-LabWindowsFeature` installs the Remote Server Administration Tools on Windows 10 1809 and newer and on Windows 11 clients as Features on Demand (`Add-WindowsCapability`). Use `RSAT` for all tools, or `Rsat.*` / full capability names for selected ones. The client needs access to Windows Update or a configured Features on Demand source (#696).
 - Rocky Linux and AlmaLinux ISOs are detected as RedHat-family Linux instead of `Unknown` (#1855)
 
 ### Fixed

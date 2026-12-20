@@ -32,8 +32,27 @@
         {
             if ($m.OperatingSystem.Installation -eq 'Client')
             {
-                $cmd = [scriptblock]::Create("Enable-WindowsOptionalFeature -Online -FeatureName $($FeatureName -join ', ') -Source 'C:\Windows\WinSXS' -All:`$$IncludeAllSubFeature -NoRestart -WarningAction SilentlyContinue")
-                $result += Invoke-LabCommand -ComputerName $m -ActivityName $activityName -NoDisplay -ScriptBlock $cmd -UseLocalCredential:$UseLocalCredential -AsJob:$AsJob -PassThru:$PassThru
+                # Starting with Windows 10 1809 the Remote Server Administration Tools are Features on Demand (capabilities),
+                # not optional features. 'RSAT' installs all of them, 'Rsat.*' or a full capability name selected ones.
+                $capabilityName = @()
+                if ($m.OperatingSystem.Version -ge [System.Version]'10.0.17763')
+                {
+                    $capabilityName = @($FeatureName | Where-Object { $_ -eq 'RSAT' -or $_ -like 'Rsat.*' -or $_ -like '*~~~~*' })
+                }
+                $optionalFeatureName = @($FeatureName | Where-Object { $_ -notin $capabilityName })
+
+                if ($capabilityName.Count -gt 0)
+                {
+                    $capabilityFilter = ($capabilityName | ForEach-Object { if ($_ -eq 'RSAT') { 'Rsat.*' } else { $_ } } | ForEach-Object { "'$_'" }) -join ', '
+                    $cmd = [scriptblock]::Create("foreach (`$name in $capabilityFilter) { Get-WindowsCapability -Online -Name `$name | Where-Object State -ne 'Installed' | Add-WindowsCapability -Online -WarningAction SilentlyContinue }")
+                    $result += Invoke-LabCommand -ComputerName $m -ActivityName $activityName -NoDisplay -ScriptBlock $cmd -UseLocalCredential:$UseLocalCredential -AsJob:$AsJob -PassThru:$PassThru
+                }
+
+                if ($optionalFeatureName.Count -gt 0)
+                {
+                    $cmd = [scriptblock]::Create("Enable-WindowsOptionalFeature -Online -FeatureName $($optionalFeatureName -join ', ') -Source 'C:\Windows\WinSXS' -All:`$$IncludeAllSubFeature -NoRestart -WarningAction SilentlyContinue")
+                    $result += Invoke-LabCommand -ComputerName $m -ActivityName $activityName -NoDisplay -ScriptBlock $cmd -UseLocalCredential:$UseLocalCredential -AsJob:$AsJob -PassThru:$PassThru
+                }
             }
             else
             {
