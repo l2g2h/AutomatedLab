@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- SCVMM and ConfigurationManager roles download the current Windows ADK 10.1.26100.x and its Windows PE add-on instead of an outdated release that does not match Windows Server 2022 and newer (#1798). Previously downloaded copies (`adk.exe`, `adkpe.exe`, `ADKoffline`, `ADKPEoffline` in `$labSources\SoftwarePackages`) need to be deleted to pick up the new version.
 - The built-in Dynamics role tests no longer fail at discovery under Pester 6 when the lab has no Dynamics machines, which made `Install-Lab` report a failed deployment (#1858)
 - Fixed `New-LWReferenceVHDX` silently producing unbootable base images when `bcdboot` fails (#1662, #1805)
 - DSC Pull Server lab validator (`DscSqlServerPresent`) now accepts SQL Server 2022 and 2025 in addition to 2016/2017/2019 as the backend database engine, and the validation error message has been clarified accordingly (#1844).
